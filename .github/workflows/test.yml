@@ -1,0 +1,42 @@
+name: Test and measure
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test and measure local resource use
+        shell: bash
+        run: |
+          set +e
+          /usr/bin/time -v -o resources.txt node --test > test-output.txt 2>&1
+          status=$?
+          set -e
+          cat test-output.txt
+          cat resources.txt
+          {
+            echo '## Node.js test metrics'
+            echo "Commit: $GITHUB_SHA"
+            echo "Node: $(node --version)"
+            echo
+            echo 'These are local CI test measurements, not Cloudflare production usage.'
+            echo
+            echo '~~~text'
+            grep -E '^# (tests|suites|pass|fail|duration_ms) ' test-output.txt || true
+            grep -E 'User time|System time|Elapsed \(wall clock\)|Maximum resident set size' resources.txt || true
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
